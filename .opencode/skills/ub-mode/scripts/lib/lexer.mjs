@@ -8,7 +8,7 @@ const REGEX_AFTER_WORD = new Set([
 const ID_START = /[A-Za-z_$@#\u0080-\uffff]/;
 const ID_PART = /[\w$\u0080-\uffff]/;
 
-const countLines = (src, from, to) => {
+export const countLines = (src, from, to) => {
   let n = 0;
   for (let i = from; i < to; i++) if (src[i] === '\n') n++;
   return n;
