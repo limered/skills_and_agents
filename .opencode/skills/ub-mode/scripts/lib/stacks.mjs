@@ -1,1 +1,3 @@
-export const STACKS = {};
+import { csharp } from './stacks/csharp.mjs';
+
+export const STACKS = { csharp };

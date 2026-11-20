@@ -59,7 +59,9 @@ function loadCoverage(opts, files, io) {
 
 export function stackFunctions(opts, files) {
   return files.flatMap((file) =>
-    opts.stack.functions(readFileSync(join(opts.root, file), 'utf8'), file).map((fn) => ({ ...fn, file })),
+    opts.stack
+      .functions(readFileSync(join(opts.root, file), 'utf8'), file)
+      .map(({ name, startLine, endLine, complexity }) => ({ file, name, startLine, endLine, complexity })),
   );
 }
 
