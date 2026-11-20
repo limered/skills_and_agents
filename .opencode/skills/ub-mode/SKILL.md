@@ -4,6 +4,9 @@ description: >
   Follow the reduced principles when writing or changing code. Every change
   follows First Make it Work, then Then Make it Right, then Follow Practice.
   Use when the user runs /ub-mode or asks for the reduced principles.
+metadata:
+  uses: "atomic-commit"
+  requires: "atomic-commit"
 ---
 
 # ub-mode
@@ -145,8 +148,8 @@ Every time you are asked to make a change follow:
 * Find what is safe to remove, confirm nothing still in use needs it, then reclaim the disk.
 * Uncommitted work waits for a decision.
 
-## Commit and Push
+## Commit
 
 * Commit often, in small ordered commits.
-* Each commit says why, what changed, and how you proved it.
-* Push to the main line at the end.
+* Write each commit as the `atomic-commit` skill describes.
+* Ask once for the planned commits, then commit without asking. Ask again when the plan changes.
