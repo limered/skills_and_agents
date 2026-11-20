@@ -9,6 +9,24 @@ const NOT_TERNARY_NEXT = new Set([':', ')', ',', '=', ';', '>', ']', '?', '.']);
 
 const op = (token) => (token?.t === 'op' ? token.v : null);
 
+export const isOp = (tok, ...values) => tok?.t === 'op' && values.includes(tok.v);
+
+export const isId = (tok, value) => tok?.t === 'id' && (value === undefined || tok.v === value);
+
+const bracketDelta = (v) => (OPEN.has(v) ? 1 : CLOSE.has(v) ? -1 : 0);
+
+// Block tracking for naming: ctx = { classes, pendingClass, depth }; a pending class opens with the next '{'.
+export function openBlock(ctx) {
+  ctx.depth++;
+  if (ctx.pendingClass) ctx.classes.push({ name: ctx.pendingClass, depth: ctx.depth });
+  ctx.pendingClass = null;
+}
+
+export function closeBlock(ctx) {
+  if (ctx.classes.at(-1)?.depth === ctx.depth) ctx.classes.pop();
+  ctx.depth--;
+}
+
 export function matchClose(tokens, open) {
   let depth = 0;
   for (let j = open; j < tokens.length; j++) {
@@ -41,18 +59,22 @@ export function statementEnd(tokens, i) {
   return tokens.length - 1;
 }
 
+// At bracket depth 0: true at the ':' of a ternary, false at a token that ends the expression first, else null.
+function ternaryVerdict(v, lang) {
+  if (v === ':') return true;
+  if ([';', ',', '=', '=>'].includes(v)) return false;
+  return lang === 'csharp' && v === '{' ? false : null;
+}
+
 function isTernary(tokens, i, lang) {
-  if (NOT_TERNARY_NEXT.has(op(tokens[i + 1])) || !tokens[i + 1]) return false;
+  if (!tokens[i + 1] || NOT_TERNARY_NEXT.has(op(tokens[i + 1]))) return false;
   let depth = 0;
   for (let j = i + 1; j < Math.min(tokens.length, i + 400); j++) {
     const v = op(tokens[j]);
-    if (OPEN.has(v)) {
-      if (lang === 'csharp' && v === '{' && depth === 0) return false;
-      depth++;
-    } else if (CLOSE.has(v)) {
-      if (--depth < 0) return false;
-    } else if (depth === 0 && v === ':') return true;
-    else if (depth === 0 && [';', ',', '=', '=>'].includes(v)) return false;
+    const verdict = depth === 0 ? ternaryVerdict(v, lang) : null;
+    if (verdict !== null) return verdict;
+    depth += bracketDelta(v);
+    if (depth < 0) return false;
   }
   return false;
 }
@@ -70,15 +92,24 @@ function switchArms(tokens, brace) {
   return arms;
 }
 
+const switchExpressionArms = (tokens, i, lang) =>
+  lang === 'csharp' && tokens[i].v === 'switch' && op(tokens[i + 1]) === '{' ? switchArms(tokens, i + 1) : 0;
+
+const wordBranches = (tokens, i, lang) => (DECISIONS[lang].has(tokens[i].v) ? 1 : switchExpressionArms(tokens, i, lang));
+
+function operatorBranches(tokens, i, lang) {
+  if (LOGICAL.has(tokens[i].v)) return 1;
+  return tokens[i].v === '?' && isTernary(tokens, i, lang) ? 1 : 0;
+}
+
+function branchesAt(tokens, i, lang) {
+  if (tokens[i].t === 'id') return wordBranches(tokens, i, lang);
+  return tokens[i].t === 'op' ? operatorBranches(tokens, i, lang) : 0;
+}
+
 // Cyclomatic complexity of one function's tokens: 1 + every branch point.
 export function complexity(tokens, lang) {
   let cc = 1;
-  for (let i = 0; i < tokens.length; i++) {
-    const { t, v } = tokens[i];
-    if (t === 'id' && DECISIONS[lang].has(v)) cc++;
-    else if (t === 'id' && v === 'switch' && lang === 'csharp' && op(tokens[i + 1]) === '{') cc += switchArms(tokens, i + 1);
-    else if (t === 'op' && LOGICAL.has(v)) cc++;
-    else if (t === 'op' && v === '?' && isTernary(tokens, i, lang)) cc++;
-  }
+  for (let i = 0; i < tokens.length; i++) cc += branchesAt(tokens, i, lang);
   return cc;
 }

@@ -1,4 +1,4 @@
-import { complexity, matchClose, matchOpen } from '../clike.mjs';
+import { closeBlock, complexity, isId, isOp, matchClose, matchOpen, openBlock } from '../clike.mjs';
 import { parseLcov } from '../coverage.mjs';
 import { tokenize } from '../lexer.mjs';
 
@@ -9,9 +9,6 @@ const NOT_METHOD_NAMES = new Set([
 const DECLARATIONS = new Set(['const', 'let', 'var']);
 const OPENERS = ['(', '[', '{'];
 const CLOSERS = [')', ']', '}'];
-
-const isOp = (tok, ...values) => tok?.t === 'op' && values.includes(tok.v);
-const isId = (tok, value) => tok?.t === 'id' && (value === undefined || tok.v === value);
 
 function skipGeneric(tokens, open) {
   let depth = 0;
@@ -196,17 +193,6 @@ function trackClasses(tokens, i, ctx) {
   if (isId(tokens[i], 'class') && isId(tokens[i + 1]) && tokens[i + 1].v !== 'extends') ctx.pendingClass = tokens[i + 1].v;
   else if (isOp(tokens[i], '{')) openBlock(ctx);
   else if (isOp(tokens[i], '}')) closeBlock(ctx);
-}
-
-function openBlock(ctx) {
-  ctx.depth++;
-  if (ctx.pendingClass) ctx.classes.push({ name: ctx.pendingClass, depth: ctx.depth });
-  ctx.pendingClass = null;
-}
-
-function closeBlock(ctx) {
-  if (ctx.classes.at(-1)?.depth === ctx.depth) ctx.classes.pop();
-  ctx.depth--;
 }
 
 function functionAt(tokens, i) {

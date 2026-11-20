@@ -1,4 +1,4 @@
-import { complexity, matchClose, statementEnd } from '../clike.mjs';
+import { closeBlock, complexity, isId, isOp, matchClose, openBlock, statementEnd } from '../clike.mjs';
 import { parseCobertura } from '../coverage.mjs';
 import { tokenize } from '../lexer.mjs';
 
@@ -22,71 +22,81 @@ function skipGenericBack(tokens, close) {
   return -1;
 }
 
-function nameIndex(tokens, paren) {
-  let j = paren - 1;
-  if (tokens[j]?.v === '>') j = skipGenericBack(tokens, j);
-  if (tokens[j]?.t !== 'id' || NOT_NAMES.has(tokens[j].v)) return -1;
-  let k = j - 1;
-  while (tokens[k]?.v === '.') {
-    let m = k - 1;
-    if (tokens[m]?.v === '>') m = skipGenericBack(tokens, m);
-    if (tokens[m]?.t !== 'id') return -1;
-    k = m - 1;
+// Index of the first identifier of a qualified name `A.B<T>.Name` that ends at name, or -1.
+function qualifierStart(tokens, name) {
+  let k = name;
+  while (isOp(tokens[k - 1], '.')) {
+    const m = isOp(tokens[k - 2], '>') ? skipGenericBack(tokens, k - 2) : k - 2;
+    if (!isId(tokens[m])) return -1;
+    k = m;
   }
-  const before = tokens[k];
-  if (!before) return -1;
-  if (before.t === 'id') return NOT_BEFORE_NAME.has(before.v) ? -1 : j;
-  return ['>', ']', '?', '*'].includes(before.v) ? j : -1;
+  return k;
+}
+
+function allowedBeforeName(before) {
+  if (!before) return false;
+  if (before.t === 'id') return !NOT_BEFORE_NAME.has(before.v);
+  return ['>', ']', '?', '*'].includes(before.v);
+}
+
+function nameIndex(tokens, paren) {
+  const j = isOp(tokens[paren - 1], '>') ? skipGenericBack(tokens, paren - 1) : paren - 1;
+  if (!isId(tokens[j]) || NOT_NAMES.has(tokens[j].v)) return -1;
+  return allowedBeforeName(tokens[qualifierStart(tokens, j) - 1]) ? j : -1;
+}
+
+function skipConstraints(tokens, r) {
+  while (r < tokens.length && !isOp(tokens[r], '{', '=>', ';')) r++;
+  return r;
+}
+
+const hasConstructorInitializer = (tokens, r) =>
+  isOp(tokens[r], ':') && ['base', 'this'].includes(tokens[r + 1]?.v) && isOp(tokens[r + 2], '(');
+
+// First token of the body after the parameters, past generic constraints and a constructor initializer.
+function bodyStart(tokens, r) {
+  const afterWhere = isId(tokens[r], 'where') ? skipConstraints(tokens, r) : r;
+  return hasConstructorInitializer(tokens, afterWhere) ? matchClose(tokens, afterWhere + 2) + 1 : afterWhere;
 }
 
 function functionAt(tokens, paren) {
   const name = nameIndex(tokens, paren);
   if (name < 0) return null;
-  let r = matchClose(tokens, paren) + 1;
-  if (tokens[r]?.v === 'where') {
-    while (r < tokens.length && !(tokens[r].t === 'op' && ['{', '=>', ';'].includes(tokens[r].v))) r++;
-  }
-  if (tokens[r]?.v === ':' && ['base', 'this'].includes(tokens[r + 1]?.v) && tokens[r + 2]?.v === '(') {
-    r = matchClose(tokens, r + 2) + 1;
-  }
-  if (tokens[r]?.t !== 'op') return null;
-  if (tokens[r].v === '{') return { name, end: matchClose(tokens, r) };
-  if (tokens[r].v === '=>') return { name, end: statementEnd(tokens, r) };
-  return null;
+  const r = bodyStart(tokens, matchClose(tokens, paren) + 1);
+  if (isOp(tokens[r], '{')) return { name, end: matchClose(tokens, r) };
+  return isOp(tokens[r], '=>') ? { name, end: statementEnd(tokens, r) } : null;
+}
+
+function trackTypes(tokens, i, ctx) {
+  const tok = tokens[i];
+  if (isId(tok) && TYPE_KEYWORDS.has(tok.v) && isId(tokens[i + 1])) ctx.pendingClass = tokens[i + 1].v;
+  else if (isOp(tok, '{')) openBlock(ctx);
+  else if (isOp(tok, '}')) closeBlock(ctx);
+  else if (isOp(tok, ';')) ctx.pendingClass = null;
+}
+
+function entry(tokens, fn, classes) {
+  const body = tokens.slice(fn.name, fn.end + 1);
+  return {
+    name: [...classes.map((c) => c.name), tokens[fn.name].v].join('.'),
+    startLine: tokens[fn.name].line,
+    endLine: tokens[fn.end].line,
+    complexity: complexity(body, 'csharp'),
+    tokens: body,
+  };
 }
 
 // Methods and constructors; lambdas and local functions inside them count toward their parent.
 export function csharpFunctions(source) {
   const tokens = tokenize(source, 'csharp');
   const out = [];
-  const types = [];
-  let pendingType = null;
-  let depth = 0;
+  const ctx = { classes: [], pendingClass: null, depth: 0 };
   for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i];
-    if (tok.t === 'id' && TYPE_KEYWORDS.has(tok.v) && tokens[i + 1]?.t === 'id') pendingType = tokens[i + 1].v;
-    if (tok.t !== 'op') continue;
-    if (tok.v === '{') {
-      depth++;
-      if (pendingType) types.push({ name: pendingType, depth });
-      pendingType = null;
-    } else if (tok.v === '}') {
-      if (types.at(-1)?.depth === depth) types.pop();
-      depth--;
-    } else if (tok.v === ';') pendingType = null;
-    else if (tok.v === '(') {
-      const fn = functionAt(tokens, i);
-      if (!fn) continue;
-      const body = tokens.slice(fn.name, fn.end + 1);
-      out.push({
-        name: [...types.map((t) => t.name), tokens[fn.name].v].join('.'),
-        startLine: tokens[fn.name].line,
-        endLine: tokens[fn.end].line,
-        complexity: complexity(body, 'csharp'),
-        tokens: body,
-      });
-      i = fn.end;
-    }
+    trackTypes(tokens, i, ctx);
+    const fn = isOp(tokens[i], '(') ? functionAt(tokens, i) : null;
+    if (!fn) continue;
+    out.push(entry(tokens, fn, ctx.classes));
+    i = fn.end;
   }
   return out;
 }
