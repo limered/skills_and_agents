@@ -96,3 +96,24 @@ test('names functions after their nested type', () => {
   const src = 'class Outer { class Inner { void Run() { } } void Stop() { } }';
   assert.deepEqual(csharp.functions(src).map((f) => f.name), ['Outer.Inner.Run', 'Outer.Stop']);
 });
+
+test('skips members without a body, operators and preprocessor lines', () => {
+  const src = [
+    'interface IShape { double Area(); }',
+    'abstract class Shape : IShape',
+    '{',
+    '#region Members',
+    '    public abstract double Area();',
+    '    public static bool operator >(Shape a, Shape b) => a.Area() > b.Area();',
+    '    public double Twice() => Area() * 2;',
+    '#endregion',
+    '}',
+  ].join('\n');
+  assert.deepEqual(csharp.functions(src).map((f) => [f.name, f.startLine]), [['Shape.Twice', 7]]);
+});
+
+test('reads unfinished code up to its end without failing', () => {
+  const src = 'class A\n{\n    void Run(int x)\n    {\n        var s = "open;\n        if (x > 0 ? x : -x) {\n';
+  assert.deepEqual(csharp.functions(src).map((f) => [f.name, f.startLine, f.endLine, f.complexity]), [['A.Run', 3, 6, 3]]);
+  assert.deepEqual(csharp.functions('class A { int X() => 1').map((f) => [f.name, f.startLine, f.endLine]), [['A.X', 1, 1]]);
+});

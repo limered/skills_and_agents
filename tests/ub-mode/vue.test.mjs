@@ -113,6 +113,29 @@ test('names a callback after its callee when the result is destructured', () => 
   assert.deepEqual(summary(src, 'a.ts'), [['useRouteWatcher', 1, 1, 1]]);
 });
 
+test('handles generic functions, anonymous defaults and comparisons with parentheses', () => {
+  const src = [
+    'export function first<T>(items: T[]): T | undefined {',
+    '  return items.length > (0) ? items[0] : undefined',
+    '}',
+    'export default () => {',
+    '  return first([1]) ?? 0',
+    '}',
+  ].join('\n');
+  assert.deepEqual(summary(src, 'a.ts'), [
+    ['first', 1, 3, 2],
+    ['<anonymous>', 4, 6, 2],
+  ]);
+});
+
+test('reads unfinished code up to its end without failing', () => {
+  const src = 'function f(a) {\n  const r = /open\n  const t = `x ${a\n  if (a) {\n';
+  assert.deepEqual(summary(src, 'a.ts').map(([name, start]) => [name, start]), [['f', 1]]);
+  for (const cut of ['x) => y', 'const g = (a) => a ? b', 'const s = "open', 'const r = /open', 'function f<T(', 'a, () => 1']) {
+    assert.doesNotThrow(() => summary(cut, 'b.ts'), cut);
+  }
+});
+
 test('finds class members and object methods in plain typescript', () => {
   const line = at(TS);
   assert.deepEqual(summary(TS, 'cart.ts'), [

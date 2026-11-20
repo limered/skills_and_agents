@@ -95,6 +95,15 @@ test('counts branches, logical operators and match patterns, not strings or comm
   );
 });
 
+test('reads unfinished code up to its end without failing', () => {
+  const src = 'func f(a):\n\tvar s = "open\n\tif a:\n\t\tmatch a:\n';
+  assert.deepEqual(
+    gdscript.functions(src).map((f) => [f.name, f.startLine, f.endLine, f.complexity]),
+    [['f', 1, 4, 2]],
+  );
+  assert.deepEqual(gdscript.functions('func g():\n\tvar s = "open').map((f) => [f.name, f.endLine]), [['g', 2]]);
+});
+
 test('reports every function as uncovered and skips addons and tests', async () => {
   const root = fixture({
     'src/car.gd': 'func drive(x):\n\tif x and x > 1:\n\t\treturn 1\n\treturn 0\n',

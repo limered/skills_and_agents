@@ -124,3 +124,9 @@ test('finds duplicated gdscript functions', async () => {
   assert.equal(await runDry(['--stack', 'gdscript', '--root', root, '--all'], io), 2);
   assert.match(io.out, /boat\.gd:1-6 sail\s+car\.gd:1-6 drive/);
 });
+
+test('a missing stack is an error', async () => {
+  const io = capture();
+  assert.equal(await runDry([], io), 1);
+  assert.match(io.err, /^dry: --stack is required/);
+});

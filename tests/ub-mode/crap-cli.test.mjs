@@ -67,6 +67,30 @@ test('existing coverage needs a coverage file', async () => {
   assert.match(io.err, /--use-existing-coverage needs --coverage-file/);
 });
 
+test('finds coverage files by glob', async () => {
+  const root = project();
+  writeFileSync(join(root, 'gen', 'lcov-a.info'), 'SF:a.x\nDA:1,1\nDA:2,1\nDA:3,1\nend_of_record\n');
+  writeFileSync(join(root, 'lcov-b.info'), 'SF:a.x\nDA:4,1\nDA:5,1\nDA:6,1\nend_of_record\n');
+  const io = capture();
+  const args = ['--stack', 'fake', '--root', root, '--all', '--use-existing-coverage', '--coverage-file', '**/lcov-*.info'];
+  assert.equal(await runCrap(args, io, stacks), 0);
+});
+
+test('an own test command must say where the coverage goes', async () => {
+  const io = capture();
+  const code = await runCrap(['--stack', 'fake', '--root', project(), '--all', '--test-command', 'node -e ""'], io, stacks);
+  assert.equal(code, 1);
+  assert.match(io.err, /--test-command needs \{out\} or --coverage-file/);
+});
+
+test('an unknown base branch is an error', async () => {
+  const root = project();
+  gitRepo(root);
+  const io = capture();
+  assert.equal(await runCrap(['--stack', 'fake', '--root', root, '--base', 'nope'], io, stacks), 1);
+  assert.match(io.err, /base branch not found: nope/);
+});
+
 test('a failing test command is an error, not a result', async () => {
   const io = capture();
   const code = await runCrap(
