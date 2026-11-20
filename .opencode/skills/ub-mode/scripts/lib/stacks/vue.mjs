@@ -35,17 +35,27 @@ function skipType(tokens, i) {
 
 const endsStatement = (tok) => tok.t !== 'op' || isOp(tok, ')', ']', '}', '++', '--');
 
+const bracketDelta = (tok) => (isOp(tok, ...OPENERS) ? 1 : isOp(tok, ...CLOSERS) ? -1 : 0);
+
+const startsNewStatement = (tokens, j) =>
+  tokens[j].line > tokens[j - 1].line && tokens[j].t !== 'op' && endsStatement(tokens[j - 1]);
+
+// At bracket depth 0: the last token of the expression when token j ends it, else null.
+function statementBoundary(tokens, i, j) {
+  if (j > i && startsNewStatement(tokens, j)) return j - 1;
+  if (isOp(tokens[j], ';')) return j;
+  if (isOp(tokens[j], ',')) return j - 1;
+  return null;
+}
+
 // Last token of an expression starting at i; also ends at a line break that starts a new statement (no semicolons).
 function expressionEnd(tokens, i) {
   let depth = 0;
   for (let j = i; j < tokens.length; j++) {
-    const tok = tokens[j];
-    const newLine = j > i && tok.line > tokens[j - 1].line;
-    if (depth === 0 && newLine && tok.t !== 'op' && endsStatement(tokens[j - 1])) return j - 1;
-    if (isOp(tok, ...OPENERS)) depth++;
-    else if (isOp(tok, ...CLOSERS) && --depth < 0) return j - 1;
-    else if (depth === 0 && isOp(tok, ';')) return j;
-    else if (depth === 0 && isOp(tok, ',')) return j - 1;
+    const end = depth === 0 ? statementBoundary(tokens, i, j) : null;
+    if (end !== null) return end;
+    depth += bracketDelta(tokens[j]);
+    if (depth < 0) return j - 1;
   }
   return tokens.length - 1;
 }
@@ -67,18 +77,20 @@ function declaredName(tokens, start) {
   return isId(tokens[start - 2]) ? tokens[start - 2].v : null;
 }
 
+// Name of a callback from the call it is passed to: the variable the call result goes to, else the callee.
+function calleeName(tokens, start) {
+  const open = isOp(tokens[start - 1], '(') ? start - 1 : enclosingOpen(tokens, start - 2);
+  if (!isId(tokens[open - 1])) return null;
+  let s = open - 1;
+  while (isOp(tokens[s - 1], '.') && isId(tokens[s - 2])) s -= 2;
+  return (isOp(tokens[s - 1], '=') && declaredName(tokens, s)) || tokens[open - 1].v;
+}
+
 function inferName(tokens, start) {
   const prev = tokens[start - 1];
   if (isOp(prev, '=')) return declaredName(tokens, start) ?? '<anonymous>';
   if (isOp(prev, ':') && isId(tokens[start - 2])) return tokens[start - 2].v;
-  if (isOp(prev, '(', ',')) {
-    const open = isOp(prev, '(') ? start - 1 : enclosingOpen(tokens, start - 2);
-    if (isId(tokens[open - 1])) {
-      let s = open - 1;
-      while (isOp(tokens[s - 1], '.') && isId(tokens[s - 2])) s -= 2;
-      return (isOp(tokens[s - 1], '=') && declaredName(tokens, s)) || tokens[open - 1].v;
-    }
-  }
+  if (isOp(prev, '(', ',')) return calleeName(tokens, start) ?? '<anonymous>';
   return '<anonymous>';
 }
 
@@ -114,19 +126,22 @@ function matchGenericBack(tokens, close) {
   return -1;
 }
 
-function arrowStart(tokens, arrow) {
-  let j = arrow - 1;
-  if (!isOp(tokens[j], ')')) {
-    let depth = 0;
-    for (let k = j; k >= Math.max(0, arrow - 40); k--) {
-      if (isOp(tokens[k], ')', ']', '}', '>')) depth++;
-      else if (isOp(tokens[k], '(', '[', '{', '<') && --depth < 0) break;
-      else if (depth === 0 && isOp(tokens[k], ':') && isOp(tokens[k - 1], ')')) {
-        j = k - 1;
-        break;
-      } else if (depth === 0 && isOp(tokens[k], '=', ',', ';', '=>')) break;
-    }
+const typeDepthDelta = (tok) => (isOp(tok, ')', ']', '}', '>') ? 1 : isOp(tok, '(', '[', '{', '<') ? -1 : 0);
+
+// Walking back from '=>' over a return type: the ')' closing the parameters, or the token just before '=>'.
+function paramsEnd(tokens, arrow) {
+  let depth = 0;
+  for (let k = arrow - 1; k >= Math.max(0, arrow - 40); k--) {
+    depth += typeDepthDelta(tokens[k]);
+    if (depth < 0) break;
+    if (depth === 0 && isOp(tokens[k], ':') && isOp(tokens[k - 1], ')')) return k - 1;
+    if (depth === 0 && isOp(tokens[k], '=', ',', ';', '=>')) break;
   }
+  return arrow - 1;
+}
+
+function arrowStart(tokens, arrow) {
+  const j = isOp(tokens[arrow - 1], ')') ? arrow - 1 : paramsEnd(tokens, arrow);
   const p = isOp(tokens[j], ')') ? matchOpen(tokens, j) : j;
   return isId(tokens[p - 1], 'async') ? p - 1 : p;
 }
@@ -174,34 +189,46 @@ function addFunction(tokens, fn, prefix, out) {
   return fn.end;
 }
 
+const isTypeDeclaration = (tokens, i) => isInterface(tokens, i) || isTypeAlias(tokens, i);
+
+// Keeps the stack of enclosing class bodies up to date for the token at i.
+function trackClasses(tokens, i, ctx) {
+  if (isId(tokens[i], 'class') && isId(tokens[i + 1]) && tokens[i + 1].v !== 'extends') ctx.pendingClass = tokens[i + 1].v;
+  else if (isOp(tokens[i], '{')) openBlock(ctx);
+  else if (isOp(tokens[i], '}')) closeBlock(ctx);
+}
+
+function openBlock(ctx) {
+  ctx.depth++;
+  if (ctx.pendingClass) ctx.classes.push({ name: ctx.pendingClass, depth: ctx.depth });
+  ctx.pendingClass = null;
+}
+
+function closeBlock(ctx) {
+  if (ctx.classes.at(-1)?.depth === ctx.depth) ctx.classes.pop();
+  ctx.depth--;
+}
+
+function functionAt(tokens, i) {
+  if (isId(tokens[i], 'function')) return functionKeywordAt(tokens, i);
+  if (isOp(tokens[i], '(')) return methodAt(tokens, i);
+  return isOp(tokens[i], '=>') ? arrowAt(tokens, i) : null;
+}
+
 // Functions between token indexes from..to, in source order. Returns the ranges of the functions found at this level.
 function scan(tokens, from, to, prefix, out) {
   const ranges = [];
-  const classes = [];
-  let pendingClass = null;
-  let depth = 0;
-  const found = (fn) => {
-    ranges.push([fn.start, fn.end]);
-    return addFunction(tokens, fn, [...prefix, ...classes.map((c) => c.name)], out);
-  };
+  const ctx = { classes: [], pendingClass: null, depth: 0 };
   for (let i = from; i <= to; i++) {
-    const tok = tokens[i];
-    if (isId(tok, 'class') && isId(tokens[i + 1]) && tokens[i + 1].v !== 'extends') pendingClass = tokens[i + 1].v;
-    else if (isInterface(tokens, i) || isTypeAlias(tokens, i)) i = typeDeclarationEnd(tokens, i);
-    else if (isId(tok, 'function')) {
-      const fn = functionKeywordAt(tokens, i);
-      if (fn) i = found(fn);
-    } else if (isOp(tok, '{')) {
-      depth++;
-      if (pendingClass) classes.push({ name: pendingClass, depth });
-      pendingClass = null;
-    } else if (isOp(tok, '}')) {
-      if (classes.at(-1)?.depth === depth) classes.pop();
-      depth--;
-    } else if (isOp(tok, '(')) {
-      const fn = methodAt(tokens, i);
-      if (fn) i = found(fn);
-    } else if (isOp(tok, '=>')) i = found(arrowAt(tokens, i));
+    if (isTypeDeclaration(tokens, i)) {
+      i = typeDeclarationEnd(tokens, i);
+      continue;
+    }
+    trackClasses(tokens, i, ctx);
+    const fn = functionAt(tokens, i);
+    if (!fn) continue;
+    ranges.push([fn.start, fn.end]);
+    i = addFunction(tokens, fn, [...prefix, ...ctx.classes.map((c) => c.name)], out);
   }
   return ranges;
 }
