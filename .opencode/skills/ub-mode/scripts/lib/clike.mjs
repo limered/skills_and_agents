@@ -19,6 +19,16 @@ export function matchClose(tokens, open) {
   return tokens.length - 1;
 }
 
+export function matchOpen(tokens, close) {
+  let depth = 0;
+  for (let j = close; j >= 0; j--) {
+    const v = op(tokens[j]);
+    if (CLOSE.has(v)) depth++;
+    else if (OPEN.has(v) && --depth === 0) return j;
+  }
+  return 0;
+}
+
 // Index of the last token of the expression statement starting at i: its ';', or the token before an unmatched closer.
 export function statementEnd(tokens, i) {
   let depth = 0;
