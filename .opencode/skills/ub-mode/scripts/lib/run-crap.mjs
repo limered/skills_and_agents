@@ -4,15 +4,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { scoreFunctions } from './crap.mjs';
 import { mergeCoverage } from './coverage.mjs';
-import { changedFiles, findFiles, listFiles } from './files.mjs';
+import { findFiles } from './files.mjs';
 import { parseOptions } from './options.mjs';
+import { nothingToCheck, readFunctions, selectFiles } from './project.mjs';
 import { EXIT, crapTable } from './report.mjs';
 import { STACKS } from './stacks.mjs';
-
-export function selectFiles(opts) {
-  const { root, stack, excludes } = opts;
-  return opts.all ? listFiles(root, stack.extensions, excludes) : changedFiles(root, opts.base, stack.extensions, excludes);
-}
 
 const tail = (text, lines) => text.trimEnd().split('\n').slice(-lines).join('\n');
 
@@ -57,19 +53,7 @@ function loadCoverage(opts, files, io) {
   }
 }
 
-export function stackFunctions(opts, files) {
-  return files.flatMap((file) =>
-    opts.stack
-      .functions(readFileSync(join(opts.root, file), 'utf8'), file)
-      .map(({ name, startLine, endLine, complexity }) => ({ file, name, startLine, endLine, complexity })),
-  );
-}
-
-export function nothingToCheck(tool, opts, io) {
-  const where = opts.all ? `under ${opts.root}` : `changed since ${opts.base}`;
-  io.stdout.write(`${tool}: no ${opts.stack.name} files ${where}\n`);
-  return EXIT.clean;
-}
+const withoutTokens = ({ file, name, startLine, endLine, complexity }) => ({ file, name, startLine, endLine, complexity });
 
 export async function runCrap(argv, io, stacks = STACKS) {
   try {
@@ -77,7 +61,7 @@ export async function runCrap(argv, io, stacks = STACKS) {
     const files = selectFiles(opts);
     if (!files.length) return nothingToCheck('crap', opts, io);
     const coverage = opts.stack.coverage ? loadCoverage(opts, files, io) : null;
-    const entries = scoreFunctions(stackFunctions(opts, files), coverage);
+    const entries = scoreFunctions(readFunctions(opts, files).map(withoutTokens), coverage);
     const findings = entries.filter((e) => e.crap >= opts.threshold).sort((a, b) => b.crap - a.crap);
     if (opts.json) {
       const result = { stack: opts.stack.name, threshold: opts.threshold, files: files.length, functions: entries.length, findings };

@@ -18,3 +18,9 @@ export function crapTable(entries) {
     .map((e) => [e.crap.toFixed(1), String(e.complexity), percent(e.coverage), e.name, `${e.file}:${e.startLine}`]);
   return table(['CRAP', 'CC', 'COV', 'FUNCTION', 'LOCATION'], rows);
 }
+
+const where = ({ file, name, startLine, endLine }) => `${file}:${startLine}-${endLine} ${name}`;
+
+export function dryTable(pairs) {
+  return table(['SCORE', 'LEFT', 'RIGHT'], pairs.map((p) => [p.score.toFixed(2), where(p.left), where(p.right)]));
+}
