@@ -8,7 +8,7 @@ const REGEX_AFTER_WORD = new Set([
 const ID_START = /[A-Za-z_$@#\u0080-\uffff]/;
 const ID_PART = /[\w$\u0080-\uffff]/;
 
-export const countLines = (src, from, to) => {
+const countLines = (src, from, to) => {
   let n = 0;
   for (let i = from; i < to; i++) if (src[i] === '\n') n++;
   return n;
@@ -138,14 +138,16 @@ function blockComment(s) {
   return true;
 }
 
-function string(s) {
-  const end = readString(s.src, s.i, s.lang);
+// Consumes a string literal that ends at `end` as one 'str' token; false when none starts at s.i.
+export function takeString(s, end, push) {
   if (end <= s.i) return false;
   push(s, 'str', '"');
   s.line += countLines(s.src, s.i, end);
   s.i = end;
   return true;
 }
+
+const string = (s) => takeString(s, readString(s.src, s.i, s.lang), push);
 
 function word(s, t, part) {
   let j = s.i + 1;

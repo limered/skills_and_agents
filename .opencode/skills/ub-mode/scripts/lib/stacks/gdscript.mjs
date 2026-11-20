@@ -1,4 +1,4 @@
-import { countLines } from '../lexer.mjs';
+import { takeString } from '../lexer.mjs';
 
 const OPS = ['**=', '<<=', '>>=', '->', ':=', '==', '!=', '<=', '>=', '&&', '||', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>'];
 const DECISIONS = new Set(['if', 'elif', 'for', 'while', 'and', 'or']);
@@ -66,14 +66,7 @@ function comment(s) {
   return true;
 }
 
-function string(s) {
-  const end = readString(s.src, s.i);
-  if (end <= s.i) return false;
-  push(s, 'str', '"');
-  s.line += countLines(s.src, s.i, end);
-  s.i = end;
-  return true;
-}
+const string = (s) => takeString(s, readString(s.src, s.i), push);
 
 function word(s, t, start, part) {
   if (!start.test(s.src[s.i])) return false;
