@@ -4,17 +4,23 @@ My reusable OpenCode / Claude Code collection. Repo root mirrors a project `.ope
 
 ## Layout
 
-- `.opencode/skills/<name>/SKILL.md` — 17 skills, English (autodev versions win on overlap)
-- `de/skills/<name>/SKILL.md` — the same 17 skills in German: same names, same files, same metadata
+- `.opencode/skills/<name>/SKILL.md` — 18 skills, English (autodev versions win on overlap)
+- `de/skills/<name>/SKILL.md` — 17 of them in German (all but `ub-mode`): same names, same files, same metadata
 - `.opencode/agents/*.md` — 7 agents (6 autodev generic templates + 1 generic coding-mentor), English only
 - `examples/autodev/` — reference copies: `agents.json`, `AGENTS.md.example`, `opencode.json.example`, `static-analysis-policy.md`
+- `tests/ub-mode/` — tests of the ub-mode scripts, not installed: `node --test "tests/ub-mode/*.test.mjs"`
 - `install.sh` / `install.ps1` — per-entry symlink farm into OpenCode or Claude Code discovery paths
 
-## Skills (17)
+## Skills (18)
 
 From autodev (7): `atomic-commit`, `batch-review-findings`, `code-review`, `codebase-design`, `implement`, `improve-codebase-architecture`, `tdd`
 
-Imported (9): `domain-modeling`, `grill-me`, `grill-with-docs`, `prototype`, `research`, `retro`, `to-spec`, `to-tickets`, `wayfinder`
+Imported (10): `domain-modeling`, `grill-me`, `grill-with-docs`, `prototype`, `research`, `retro`, `to-spec`, `to-tickets`, `ub-mode`, `wayfinder`
+
+`ub-mode` comes from [unclebob/ub-mode](https://github.com/unclebob/ub-mode) (MIT, license in its folder). The principles are verbatim; two parts are adapted:
+
+- Crapper and Dryer run Node scripts in `ub-mode/scripts/` (no packages) for C#, Vue and GDScript, which Uncle Bob's `crapper`/`dryer` do not support. `ub-mode/stacks/<stack>.md` says how per stack; the Mutator (Stryker, gdmutant) runs only on `/ub-mode mutate`.
+- Commit messages follow `atomic-commit`, and pushing stays with the user.
 
 Built here (1): `setup-agents` — bind agent placeholders per install, prune unused agents
 
@@ -36,6 +42,7 @@ Both are comma-separated strings (the spec allows only string values), empty whe
 | `implement` | `code-review`, `codebase-design`, `tdd` (direct: `code-review`, `tdd`) |
 | `improve-codebase-architecture` | `codebase-design` |
 | `tdd` | `code-review`, `codebase-design` |
+| `ub-mode` | `atomic-commit` |
 | `wayfinder` | `domain-modeling`, `grill-me`, `prototype`, `research`, `to-spec` |
 | all others | none |
 
@@ -117,6 +124,7 @@ German skills (`de/`):
 - `atomic-commit` still produces English commit messages; its format rules are English grammar.
 - `codebase-design` vocabulary in German: Modul, Schnittstelle, Tiefe, Seam, Adapter, Hebelwirkung, Lokalität. Keep these exact terms when editing any German skill.
 - A change to an English skill needs the same change in `de/`.
+- Exception: `ub-mode` has no German version yet; it follows once its stack files settle. Until then `--lang de` / `-Lang de` does not install it.
 
 After installing, bind the generic agent templates with `/setup-agents`: pick agents, fill placeholders, drop the rest. Answers persist in `<target>/agents.setup.json`.
 
