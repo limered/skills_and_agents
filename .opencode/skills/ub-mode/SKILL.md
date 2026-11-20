@@ -110,17 +110,17 @@ Every time you are asked to make a change follow:
 
 ## Crapper
 
-* Use the crapper tool
+* Use `scripts/crap.mjs` (see `stacks/<stack>.md`)
 * Reduce each function under  CRAP 10 by splitting it, by testing it, or both.
 * Consider whether case statements are worth reducing.
 
 ## Dryer
 
-* Use the dryer tool to eliminate duplication that rank 0.8 or above.
+* Use `scripts/dry.mjs` (see `stacks/<stack>.md`) to eliminate duplication that rank 0.8 or above.
 
 ## Mutator
 
-* Use the mutator tool
+* Only when invoked as `/ub-mode mutate`: use Stryker or gdmutant (see `stacks/<stack>.md`)
 * Cover the uncovered.
 * Kill the survivors.
 * Delete dead code.
