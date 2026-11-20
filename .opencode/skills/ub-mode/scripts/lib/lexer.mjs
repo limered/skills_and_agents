@@ -29,17 +29,21 @@ function skipHole(src, i, lang) {
   return i;
 }
 
-function readQuoted(src, i, quote, { verbatim = false, interpolated = false, lang }) {
+const closesQuote = (src, j, quote, verbatim) => src[j] === quote && !(verbatim && src[j + 1] === quote);
+
+function skipQuotedChar(src, j, quote, { verbatim = false, interpolated = false, lang }) {
+  if (verbatim && src[j] === quote) return j + 2;
+  if (!verbatim && src[j] === '\\') return j + 2;
+  if (!interpolated || src[j] !== '{') return j + 1;
+  return src[j + 1] === '{' ? j + 2 : skipHole(src, j + 1, lang);
+}
+
+function readQuoted(src, i, quote, opts) {
   let j = i + 1;
   while (j < src.length) {
-    const c = src[j];
-    if (verbatim && c === quote && src[j + 1] === quote) j += 2;
-    else if (!verbatim && c === '\\') j += 2;
-    else if (c === quote) return j + 1;
-    else if (!verbatim && c === '\n') return j;
-    else if (interpolated && c === '{' && src[j + 1] === '{') j += 2;
-    else if (interpolated && c === '{') j = skipHole(src, j + 1, lang);
-    else j++;
+    if (closesQuote(src, j, quote, opts.verbatim)) return j + 1;
+    if (src[j] === '\n' && !opts.verbatim) return j;
+    j = skipQuotedChar(src, j, quote, opts);
   }
   return j;
 }
@@ -83,91 +87,108 @@ function regexAllowed(tokens) {
   return ![')', ']', '}', '++', '--'].includes(last.v);
 }
 
+const regexFlagsEnd = (src, j) => {
+  while (/[a-z]/i.test(src[j] ?? '')) j++;
+  return j;
+};
+
 function readRegex(src, i) {
   let inClass = false;
   for (let j = i + 1; j < src.length; j++) {
     const c = src[j];
     if (c === '\\') j++;
     else if (c === '\n') return -1;
-    else if (c === '[') inClass = true;
-    else if (c === ']') inClass = false;
-    else if (c === '/' && !inClass) {
-      j++;
-      while (/[a-z]/i.test(src[j] ?? '')) j++;
-      return j;
-    }
+    else if (c === '/' && !inClass) return regexFlagsEnd(src, j + 1);
+    else inClass = c === '[' || (inClass && c !== ']');
   }
   return -1;
 }
 
+const push = (s, t, v) => s.tokens.push({ t, v, line: s.line });
+
+function skipLine(s) {
+  while (s.i < s.src.length && s.src[s.i] !== '\n') s.i++;
+  return true;
+}
+
+function newline(s) {
+  if (s.src[s.i] !== '\n') return false;
+  s.line++;
+  s.i++;
+  s.lineStart = true;
+  return true;
+}
+
+function space(s) {
+  if (!/\s|\uFEFF/.test(s.src[s.i])) return false;
+  s.i++;
+  return true;
+}
+
+const preprocessor = (s) => s.lang === 'csharp' && s.lineStart && s.src[s.i] === '#' && skipLine(s);
+
+const lineComment = (s) => s.src.startsWith('//', s.i) && skipLine(s);
+
+function blockComment(s) {
+  if (!s.src.startsWith('/*', s.i)) return false;
+  const end = s.src.indexOf('*/', s.i + 2);
+  const stop = end < 0 ? s.src.length : end + 2;
+  s.line += countLines(s.src, s.i, stop);
+  s.i = stop;
+  return true;
+}
+
+function string(s) {
+  const end = readString(s.src, s.i, s.lang);
+  if (end <= s.i) return false;
+  push(s, 'str', '"');
+  s.line += countLines(s.src, s.i, end);
+  s.i = end;
+  return true;
+}
+
+function word(s, t, part) {
+  let j = s.i + 1;
+  while (j < s.src.length && part.test(s.src[j])) j++;
+  push(s, t, s.src.slice(s.i, j));
+  s.i = j;
+  return true;
+}
+
+const startsNumber = (src, i) => /\d/.test(src[i]) || (src[i] === '.' && /\d/.test(src[i + 1] ?? ''));
+
+const number = (s) => startsNumber(s.src, s.i) && word(s, 'num', /[\w.]/);
+
+const identifier = (s) => ID_START.test(s.src[s.i]) && word(s, 'id', ID_PART);
+
+function regex(s) {
+  if (s.lang !== 'ts' || s.src[s.i] !== '/' || !regexAllowed(s.tokens)) return false;
+  const end = readRegex(s.src, s.i);
+  if (end < 0) return false;
+  push(s, 'str', '/');
+  s.i = end;
+  return true;
+}
+
+function operator(s) {
+  const { src, i } = s;
+  const op = s.lang === 'csharp' && src.startsWith('?[', i) ? '?[' : (OPS.find((o) => src.startsWith(o, i)) ?? src[i]);
+  push(s, 'op', op);
+  s.i += op.length;
+  return true;
+}
+
+const LEADING = [newline, space, preprocessor];
+const READERS = [lineComment, blockComment, string, number, identifier, regex, operator];
+
 // Tokens of C-like source (lang 'csharp' or 'ts'): { t: 'id' | 'num' | 'str' | 'op', v, line }.
 // Comments, whitespace and C# preprocessor lines are dropped; every string or regex literal is one 'str' token.
 export function tokenize(src, lang) {
-  const tokens = [];
-  let i = 0;
-  let line = 1;
-  let lineStart = true;
-  const push = (t, v, at) => tokens.push({ t, v, line: at });
-  while (i < src.length) {
-    const c = src[i];
-    if (c === '\n') {
-      line++;
-      i++;
-      lineStart = true;
-      continue;
-    }
-    if (/\s|\uFEFF/.test(c)) {
-      i++;
-      continue;
-    }
-    if (lang === 'csharp' && c === '#' && lineStart) {
-      while (i < src.length && src[i] !== '\n') i++;
-      continue;
-    }
-    lineStart = false;
-    if (c === '/' && src[i + 1] === '/') {
-      while (i < src.length && src[i] !== '\n') i++;
-      continue;
-    }
-    if (c === '/' && src[i + 1] === '*') {
-      const end = src.indexOf('*/', i + 2);
-      const stop = end < 0 ? src.length : end + 2;
-      line += countLines(src, i, stop);
-      i = stop;
-      continue;
-    }
-    const strEnd = readString(src, i, lang);
-    if (strEnd > i) {
-      push('str', '"', line);
-      line += countLines(src, i, strEnd);
-      i = strEnd;
-      continue;
-    }
-    if (/\d/.test(c) || (c === '.' && /\d/.test(src[i + 1] ?? ''))) {
-      let j = i + 1;
-      while (j < src.length && /[\w.]/.test(src[j])) j++;
-      push('num', src.slice(i, j), line);
-      i = j;
-      continue;
-    }
-    if (ID_START.test(c)) {
-      let j = i + 1;
-      while (j < src.length && ID_PART.test(src[j])) j++;
-      push('id', src.slice(i, j), line);
-      i = j;
-      continue;
-    }
-    if (lang === 'ts' && c === '/' && regexAllowed(tokens)) {
-      const end = readRegex(src, i);
-      if (end > 0) {
-        push('str', '/', line);
-        i = end;
-        continue;
-      }
-    }
-    const op = lang === 'csharp' && src.startsWith('?[', i) ? '?[' : (OPS.find((o) => src.startsWith(o, i)) ?? c);
-    push('op', op, line);
-    i += op.length;
+  const s = { src, lang, i: 0, line: 1, lineStart: true, tokens: [] };
+  while (s.i < src.length) {
+    if (LEADING.some((read) => read(s))) continue;
+    s.lineStart = false;
+    READERS.some((read) => read(s));
   }
-  return tokens;
+  return s.tokens;
 }
