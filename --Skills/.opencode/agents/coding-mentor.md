@@ -1,0 +1,1 @@
+C:/_source/.ai/skills_and_agents/.opencode/agents/coding-mentor.md

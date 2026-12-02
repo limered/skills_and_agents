@@ -75,6 +75,8 @@ Do NOT close or modify any parent issue.
 
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
+**Design area:** a space, where you add a ASCII diagram, kdesign or dependency graph to visualize this tickets what to build, so a reader can easily grasp the future change.
+
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
 **Status:** ready-for-agent
@@ -93,6 +95,10 @@ A reference to the parent issue on the tracker (if the source was an existing is
 ## What to build
 
 The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
+
+## Design
+
+Space, where you add a ASCII diagram, kdesign or dependency graph to visualize this tickets what to build, so a reader can easily grasp the future change.
 
 ## Acceptance criteria
 
