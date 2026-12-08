@@ -4,14 +4,14 @@ My reusable OpenCode / Claude Code collection. Repo root mirrors a project `.ope
 
 ## Layout
 
-- `.opencode/skills/<name>/SKILL.md` — 18 skills, English (autodev versions win on overlap)
-- `de/skills/<name>/SKILL.md` — 17 of them in German (all but `ub-mode`): same names, same files, same metadata
-- `.opencode/agents/*.md` — 7 agents (6 autodev generic templates + 1 generic coding-mentor), English only
+- `.opencode/skills/<name>/SKILL.md` — 19 skills, English (autodev versions win on overlap)
+- `de/skills/<name>/SKILL.md` — 18 of them in German (all but `ub-mode`): same names, same files, same metadata
+- `.opencode/agents/*.md` — 8 agents (6 autodev generic templates + 1 generic coding-mentor + 1 todo-manager), English only
 - `examples/autodev/` — reference copies: `agents.json`, `AGENTS.md.example`, `opencode.json.example`, `static-analysis-policy.md`
 - `tests/ub-mode/` — tests of the ub-mode scripts, not installed: `node --test "tests/ub-mode/*.test.mjs"`
 - `install.sh` / `install.ps1` — per-entry symlink farm into OpenCode or Claude Code discovery paths
 
-## Skills (18)
+## Skills (19)
 
 From autodev (7): `atomic-commit`, `batch-review-findings`, `code-review`, `codebase-design`, `implement`, `improve-codebase-architecture`, `tdd`
 
@@ -22,7 +22,7 @@ Imported (10): `domain-modeling`, `grill-me`, `grill-with-docs`, `prototype`, `r
 - Crapper and Dryer run Node scripts in `ub-mode/scripts/` (no packages) for C#, Vue and GDScript, which Uncle Bob's `crapper`/`dryer` do not support. `ub-mode/stacks/<stack>.md` says how per stack; the Mutator (Stryker, gdmutant) runs only on `/ub-mode mutate`.
 - Commit messages follow `atomic-commit`, and pushing stays with the user.
 
-Built here (1): `setup-agents` — bind agent placeholders per install, prune unused agents
+Built here (2): `setup-agents` — bind agent placeholders per install, prune unused agents; `todo-manager` — Eisenhower Obsidian Kanban intake, external-request pushback, relative sizing, and grooming
 
 Excluded: `setup-matt-pocock-skills`, symlinked `diagnose-crash`/`omarchy`.
 
@@ -46,19 +46,22 @@ Both are comma-separated strings (the spec allows only string values), empty whe
 | `wayfinder` | `domain-modeling`, `grill-me`, `prototype`, `research`, `to-spec` |
 | all others | none |
 
-## Agents (7)
+## Agents (8)
 
 `feature-builder`, `code-review`, `static-analysis`, `test-runner`, `pr-author`, `agentic-review` — genericized with `{{PROJECT}}` / `{{PAT_PATH}}` (default `~/.github-pat.txt`) / `{{STATE_DIR}}` (default `.factory`) placeholders, models kept as working defaults. See header in each file + `examples/autodev/`.
 
 `coding-mentor` — language-agnostic mentor template from groves-mentor (`{{LEARNER}}`, `{{PROJECT}}`, `{{TEST_CMD}}`, `{{LINT_CMD}}`, `{{TICKET_DIR}}`, `{{SPEC_PATH}}`).
 
-Skills each agent uses directly (also listed in the header of each agent file). Every agent additionally needs `setup-agents` to bind its placeholders.
+`todo-manager` — thin primary agent wrapping the `todo-manager` skill for an Obsidian Kanban work board; configured per machine via `~/.config/opencode/todo-manager.json` (no placeholders).
+
+Skills each agent uses directly (also listed in the header of each agent file). Template agents with placeholders additionally need `setup-agents` to bind them.
 
 | Agent | Skills used |
 |---|---|
 | `agentic-review` | `improve-codebase-architecture` |
 | `code-review` | `code-review` |
 | `feature-builder` | `atomic-commit`, `tdd` |
+| `todo-manager` | `todo-manager` |
 | `coding-mentor`, `pr-author`, `static-analysis`, `test-runner` | none |
 
 Agents carry no `metadata` field: OpenCode reads agent frontmatter as agent config, so the list lives in the header blockquote instead.
